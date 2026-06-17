@@ -185,59 +185,59 @@
 
 ---
 
-## Phase 4 — Export Tab, Settings Tab & Bulk URL Scraper
+## Phase 4 — Export Tab, Settings Tab & Bulk URL Scraper ✅ COMPLETE
 
 **Goal:** Complete the popup UI and add power-user bulk scraping from a URL list.
 
 ### 4.1 Export Tab (`src/popup/components/ExportTab.tsx`)
-- [ ] Format selector: CSV / JSON (radio buttons)
-- [ ] Scope selector:
+- [x] Format selector: CSV / JSON (radio buttons)
+- [x] Scope selector:
   - All products
   - Selected rows only (reads checkbox state from Data tab)
   - Current session only
-- [ ] Filename input (auto-populated: `temu-products-2026-06-17`)
-- [ ] "Download" button → triggers export
-- [ ] Show count of records to be exported before download
+- [x] Filename input (auto-populated: `temu-products-2026-06-17`)
+- [x] "Download" button → triggers export
+- [x] Show count of records to be exported before download
 
 ### 4.2 Settings Tab (`src/popup/components/SettingsTab.tsx`)
-- [ ] Delay between requests: slider (500ms – 5000ms, default 2000ms)
-- [ ] Delay jitter toggle (±20% randomization, default on)
-- [ ] Max pages per search scrape: number input (default 10)
-- [ ] Auto-deduplicate toggle (default on)
-- [ ] "Clear all stored data" button
-- [ ] Persist settings to `chrome.storage.sync`
-- [ ] Load settings on popup open; apply to all scrape actions
+- [x] Delay between requests: slider (500ms – 5000ms, default 2000ms)
+- [x] Delay jitter toggle (±20% randomization, default on)
+- [x] Max pages per search scrape: number input (default 10)
+- [x] Auto-deduplicate toggle (default on)
+- [x] "Clear all stored data" button
+- [x] Persist settings to `chrome.storage.sync`
+- [x] Load settings on popup open; apply to all scrape actions
 
 ### 4.3 Options Page (`src/options/`)
-- [ ] Mirror settings tab content in a full options page
-- [ ] Link from popup footer: "Open full settings"
+- [x] Mirror settings tab content in a full options page
+- [x] Link from popup footer: "Open full settings"
 
 ### 4.4 Bulk URL Scraper
-- [ ] Add "Bulk Scrape" section to Scrape tab:
+- [x] Add "Bulk Scrape" section to Scrape tab:
   - Textarea for pasting URL list (one per line)
   - OR file upload button to import a `.txt` / `.csv` of URLs
-- [ ] Validate URLs: filter to `temu.com` product URLs only, warn on invalid
-- [ ] Show URL count: "32 product URLs detected"
-- [ ] "Start Bulk Scrape" button
-- [ ] Service worker logic:
+- [x] Validate URLs: filter to `temu.com` product URLs only, warn on invalid
+- [x] Show URL count: "32 product URLs detected"
+- [x] "Start Bulk Scrape" button
+- [x] Service worker logic:
   - Open each URL in a new background tab
   - Inject `product.ts`, collect result
   - Close tab
   - Wait for configured delay (+ jitter)
   - Move to next URL
-- [ ] Progress: "Scraping 7 / 32 — 6 succeeded, 1 failed"
-- [ ] Failed URLs tracked and exportable separately as a CSV
+- [x] Progress: "Scraping 7 / 32 — 6 succeeded, 1 failed"
+- [x] Failed URLs tracked and exportable separately as a CSV
 
 ### 4.5 Anti-Detection Hardening
-- [ ] Apply delay + jitter from settings to all inter-page actions (search pagination, bulk tabs)
-- [ ] Service worker keep-alive: popup pings service worker every 20s during active scrape to prevent MV3 sleep
-- [ ] Content script DOM version check: if key selectors return 0 results, send `{ warning: 'selectors_may_be_outdated' }` and show banner in popup
+- [x] Apply delay + jitter from settings to all inter-page actions (search pagination, bulk tabs)
+- [x] Service worker keep-alive: popup pings service worker every 20s during active scrape to prevent MV3 sleep
+- [x] Content script DOM version check: if key selectors return 0 results, send `{ warning: 'selectors_may_be_outdated' }` and show banner in popup
 
 **Phase 4 Exit Criteria:**
-- All 4 popup tabs fully functional
-- Settings persist across sessions
-- Bulk scraper processes a list of URLs and exports results
-- Failed URLs are logged and exportable
+- [x] All 4 popup tabs fully functional
+- [x] Settings persist across sessions
+- [x] Bulk scraper processes a list of URLs and exports results
+- [x] Failed URLs are logged and exportable
 
 ---
 
