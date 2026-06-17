@@ -1,7 +1,8 @@
-import type { Product, ProductCard } from "../utils/types";
-import { saveSession, saveProducts, updateSession } from "../utils/storage";
+import type { Product, ProductCard, AppSettings } from "../utils/types"; // ProductCard still used for SCRAPE_BATCH payload typing
+import { DEFAULT_SETTINGS } from "../utils/types";
+import { saveSession, saveProducts, saveFullProduct, updateSession } from "../utils/storage";
 
-// ── In-memory scrape state (cleared on service worker restart) ─────────────
+// ── In-memory scrape state ─────────────────────────────────────────────────
 let activeScrapeTabId: number | null = null;
 let scrapeCards: ProductCard[] = [];
 let scrapeActive = false;
@@ -9,7 +10,11 @@ let scrapePage = 0;
 let scrapeTotalPages = 0;
 let activeSessionId: string | null = null;
 
-// ── Session helpers ────────────────────────────────────────────────────────
+// ── Bulk scrape state ──────────────────────────────────────────────────────
+let bulkActive = false;
+let bulkFailedUrls: string[] = [];
+
+// ── Helpers ────────────────────────────────────────────────────────────────
 
 async function getPersistedSessionId(): Promise<string | null> {
   const result = await chrome.storage.session.get("_activeSessionId");
@@ -24,6 +29,20 @@ async function persistSessionId(id: string | null): Promise<void> {
   }
 }
 
+async function getSettings(): Promise<AppSettings> {
+  const result = await chrome.storage.sync.get("appSettings");
+  return { ...DEFAULT_SETTINGS, ...(result.appSettings ?? {}) };
+}
+
+function applyJitter(ms: number): number {
+  const jitter = ms * 0.2;
+  return ms + (Math.random() * 2 - 1) * jitter;
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
 function extractSearchQuery(url: string): string {
   try {
     return new URL(url).searchParams.get("search_key") ?? "unknown";
@@ -36,9 +55,15 @@ function nowIso(): string {
   return new Date().toISOString();
 }
 
+
 // ── Message listener ───────────────────────────────────────────────────────
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+  if (message.action === "KEEPALIVE") {
+    sendResponse({ alive: true });
+    return false;
+  }
+
   if (message.action === "SCRAPE_PRODUCT") {
     handleScrapeProduct().then(sendResponse).catch((err) => {
       sendResponse({ success: false, error: String(err) });
@@ -105,7 +130,6 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     scrapePage = page;
     scrapeTotalPages = totalPages;
 
-    // Persist batch to IndexedDB (fire and forget)
     (async () => {
       let sid = activeSessionId;
       if (!sid) {
@@ -166,9 +190,50 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 
     return false;
   }
+
+  // ── Bulk scrape ────────────────────────────────────────────────────────────
+
+  if (message.action === "BULK_SCRAPE") {
+    const { urls } = message.payload as { urls: string[] };
+    bulkActive = true;
+    bulkFailedUrls = [];
+
+    const sessionId = crypto.randomUUID();
+    const date = new Date().toLocaleDateString("en-US", { month: "short", day: "numeric" });
+
+    sendResponse({ success: true });
+
+    (async () => {
+      await saveSession({
+        sessionId,
+        name: `Bulk: ${urls.length} URLs — ${date}`,
+        type: "bulk",
+        startedAt: nowIso(),
+        endedAt: null,
+        pageCount: 1,
+        productCount: 0,
+      });
+      await runBulkScrape(urls, sessionId);
+    })();
+
+    return false;
+  }
+
+  if (message.action === "STOP_BULK_SCRAPE") {
+    bulkActive = false;
+    sendResponse({ success: true });
+    return false;
+  }
+
+  if (message.action === "SELECTOR_WARNING") {
+    chrome.runtime
+      .sendMessage({ action: "SELECTOR_WARNING", payload: message.payload })
+      .catch(() => {});
+    return false;
+  }
 });
 
-// ── Handlers ───────────────────────────────────────────────────────────────
+// ── Search scrape ──────────────────────────────────────────────────────────
 
 async function startSearchScrape(maxPages: number, sessionId: string): Promise<void> {
   try {
@@ -195,13 +260,11 @@ async function startSearchScrape(maxPages: number, sessionId: string): Promise<v
       files: ["src/content/search.js"],
     });
 
-    const ack = await chrome.tabs.sendMessage(tab.id, {
+    await chrome.tabs.sendMessage(tab.id, {
       action: "START_SCRAPE",
       payload: { maxPages },
     });
-    console.log("[SW] START_SCRAPE ack:", ack);
   } catch (err) {
-    console.error("[SW] startSearchScrape error:", err);
     scrapeActive = false;
     activeSessionId = null;
     await persistSessionId(null);
@@ -218,6 +281,119 @@ async function finalizeSession(sessionId: string | null, pageCount: number): Pro
   if (!sessionId) return;
   await updateSession(sessionId, { endedAt: nowIso(), pageCount });
 }
+
+// ── Bulk scrape loop ───────────────────────────────────────────────────────
+
+async function waitForTabLoad(tabId: number, timeout = 15000): Promise<void> {
+  const tab = await chrome.tabs.get(tabId);
+  if (tab.status === "complete") return;
+
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      chrome.tabs.onUpdated.removeListener(listener);
+      reject(new Error("Tab load timeout"));
+    }, timeout);
+
+    function listener(id: number, info: chrome.tabs.TabChangeInfo) {
+      if (id === tabId && info.status === "complete") {
+        clearTimeout(timer);
+        chrome.tabs.onUpdated.removeListener(listener);
+        resolve();
+      }
+    }
+
+    chrome.tabs.onUpdated.addListener(listener);
+  });
+}
+
+async function scrapeProductFromTab(tabId: number): Promise<Product | null> {
+  try {
+    await chrome.scripting.executeScript({
+      target: { tabId },
+      files: ["src/content/product.js"],
+    });
+
+    return new Promise((resolve) => {
+      chrome.tabs.sendMessage(tabId, { action: "SCRAPE_PRODUCT" }, (response) => {
+        if (chrome.runtime.lastError || !response?.success) {
+          resolve(null);
+        } else {
+          resolve(response.payload ?? null);
+        }
+      });
+    });
+  } catch {
+    return null;
+  }
+}
+
+async function runBulkScrape(urls: string[], sessionId: string): Promise<void> {
+  const settings = await getSettings();
+  let succeeded = 0;
+
+  for (let i = 0; i < urls.length && bulkActive; i++) {
+    const url = urls[i];
+    let tab: chrome.tabs.Tab | null = null;
+
+    try {
+      tab = await chrome.tabs.create({ url, active: false });
+      await waitForTabLoad(tab.id!, 15000);
+
+      const product = await scrapeProductFromTab(tab.id!);
+
+      if (product) {
+        await saveFullProduct(sessionId, product);
+        succeeded++;
+      } else {
+        bulkFailedUrls.push(url);
+      }
+    } catch {
+      bulkFailedUrls.push(url);
+    } finally {
+      if (tab?.id) await chrome.tabs.remove(tab.id).catch(() => {});
+    }
+
+    await updateSession(sessionId, { productCount: succeeded });
+
+    chrome.runtime
+      .sendMessage({
+        action: "BULK_PROGRESS",
+        payload: {
+          current: i + 1,
+          total: urls.length,
+          succeeded,
+          failed: bulkFailedUrls.length,
+          currentUrl: url,
+        },
+      })
+      .catch(() => {});
+
+    if (i < urls.length - 1 && bulkActive) {
+      const delay = settings.jitterEnabled
+        ? applyJitter(settings.delayMs)
+        : settings.delayMs;
+      await sleep(delay);
+    }
+  }
+
+  await updateSession(sessionId, { endedAt: nowIso(), productCount: succeeded });
+
+  chrome.runtime
+    .sendMessage({
+      action: "BULK_COMPLETE",
+      payload: {
+        total: urls.length,
+        succeeded,
+        failed: bulkFailedUrls.length,
+        failedUrls: [...bulkFailedUrls],
+      },
+    })
+    .catch(() => {});
+
+  bulkActive = false;
+}
+
+// ── Product page handler ───────────────────────────────────────────────────
 
 async function handleScrapeProduct(): Promise<{
   success: boolean;
@@ -245,10 +421,9 @@ async function handleScrapeProduct(): Promise<{
         }
 
         const product: Product = response.payload;
-
-        // Persist to IndexedDB as a single-product session
         const sessionId = crypto.randomUUID();
         const date = new Date().toLocaleDateString("en-US", { month: "short", day: "numeric" });
+
         await saveSession({
           sessionId,
           name: `Product: ${product.title ?? "unknown"} — ${date}`,
@@ -258,9 +433,7 @@ async function handleScrapeProduct(): Promise<{
           pageCount: 1,
           productCount: 1,
         });
-
-        const card = productToCard(product);
-        await saveProducts(sessionId, [card]);
+        await saveFullProduct(sessionId, product);
 
         resolve({ success: true, payload: product });
       });
@@ -268,22 +441,6 @@ async function handleScrapeProduct(): Promise<{
   } catch (err) {
     return { success: false, error: String(err) };
   }
-}
-
-function productToCard(p: Product): ProductCard {
-  return {
-    productId: p.productId,
-    title: p.title,
-    price: p.price,
-    originalPrice: p.originalPrice,
-    discountPercent: p.discountPercent,
-    thumbnail: p.images[0] ?? null,
-    rating: p.rating,
-    reviewCount: p.reviewCount,
-    isSponsored: false,
-    url: p.url,
-    scrapedAt: p.scrapedAt,
-  };
 }
 
 async function handleExport(payload: {

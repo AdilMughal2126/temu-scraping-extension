@@ -77,6 +77,13 @@ function initSearchScraper() {
         payload: { cards, page, totalPages: maxPages },
       });
 
+      // Warn on first page if no cards found (selectors may be outdated)
+      if (page === 1 && cards.length === 0) {
+        chrome.runtime
+          .sendMessage({ action: "SELECTOR_WARNING", payload: { type: "search" } })
+          .catch(() => {});
+      }
+
       if (shouldStop || page >= maxPages) break;
 
       console.log("[CS] attempting to advance to next page...");
@@ -84,8 +91,8 @@ function initSearchScraper() {
       console.log("[CS] hasMore:", hasMore);
       if (!hasMore) break;
 
-      // Brief pause between loads
-      await sleep(1200 + Math.random() * 600);
+      // Delay from user settings with optional jitter
+      await sleep(await getConfiguredDelay());
     }
 
     console.log("[CS] loop done, totalCollected:", totalCollected);
@@ -262,5 +269,17 @@ function initSearchScraper() {
 
   function sleep(ms: number): Promise<void> {
     return new Promise((r) => setTimeout(r, ms));
+  }
+
+  async function getConfiguredDelay(): Promise<number> {
+    try {
+      const result = await chrome.storage.sync.get("appSettings");
+      const s = result.appSettings ?? {};
+      const delayMs = (s.delayMs as number) ?? 2000;
+      const jitter = (s.jitterEnabled as boolean) !== false;
+      return jitter ? delayMs * (0.8 + Math.random() * 0.4) : delayMs;
+    } catch {
+      return 1200 + Math.random() * 600;
+    }
   }
 }

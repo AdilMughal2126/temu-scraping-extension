@@ -36,6 +36,8 @@ function detectPageType(url: string): PageType {
 export default function App() {
   const [tab, setTab] = useState<Tab>("scrape");
   const [pageType, setPageType] = useState<PageType>("loading");
+  // Lifted selection state — shared between DataTable and ExportTab
+  const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     chrome.tabs.query({ active: true, currentWindow: true }, ([activeTab]) => {
@@ -71,9 +73,21 @@ export default function App() {
       {/* Tab content */}
       <div className="flex-1 p-4 overflow-y-auto">
         {tab === "scrape" && <ScrapeTab pageType={pageType} />}
-        {tab === "data" && <DataTable />}
-        {tab === "export" && <ExportTab />}
+        {tab === "data" && (
+          <DataTable selectedKeys={selectedKeys} onSelectionChange={setSelectedKeys} />
+        )}
+        {tab === "export" && <ExportTab selectedKeys={selectedKeys} />}
         {tab === "settings" && <SettingsTab />}
+      </div>
+
+      {/* Footer */}
+      <div className="shrink-0 border-t border-gray-100 px-4 py-2 flex justify-end">
+        <button
+          onClick={() => chrome.runtime.openOptionsPage()}
+          className="text-xs text-gray-400 hover:text-orange-500 transition-colors"
+        >
+          Open full settings ↗
+        </button>
       </div>
     </div>
   );

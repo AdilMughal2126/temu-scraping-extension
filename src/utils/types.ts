@@ -70,7 +70,28 @@ export type ScrapeMessageAction =
   | "GET_SESSIONS"
   | "GET_PRODUCTS"
   | "DELETE_SESSION"
-  | "CLEAR_ALL_DATA";
+  | "CLEAR_ALL_DATA"
+  | "BULK_SCRAPE"
+  | "STOP_BULK_SCRAPE"
+  | "BULK_PROGRESS"
+  | "BULK_COMPLETE"
+  | "SELECTOR_WARNING"
+  | "KEEPALIVE";
+
+export interface BulkProgress {
+  current: number;
+  total: number;
+  succeeded: number;
+  failed: number;
+  currentUrl: string;
+}
+
+export interface BulkResult {
+  total: number;
+  succeeded: number;
+  failed: number;
+  failedUrls: string[];
+}
 
 export interface ScrapeMessage {
   action: ScrapeMessageAction;
@@ -121,6 +142,18 @@ export interface AppSettings {
 export interface StoredProduct extends ProductCard {
   storeKey: string;
   sessionId: string;
+  scrapeType: "card" | "full";
+  // Full product fields — populated only when scrapeType === 'full'
+  subtitle?: string | null;
+  currency?: string | null;
+  images?: string[];
+  category?: string | null;
+  soldCount?: string | null;
+  sellerName?: string | null;
+  shippingInfo?: string | null;
+  variants?: ProductVariant[];
+  reviews?: Review[];
+  description?: string | null;
 }
 
 export interface StoredSession {

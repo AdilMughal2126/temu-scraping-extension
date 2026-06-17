@@ -1,9 +1,11 @@
 import { useState, useEffect } from "react";
 import { DEFAULT_SETTINGS, type AppSettings } from "../../utils/types";
+import { clearAll } from "../../utils/storage";
 
 export default function SettingsTab() {
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [saved, setSaved] = useState(false);
+  const [confirmClear, setConfirmClear] = useState(false);
 
   useEffect(() => {
     chrome.storage.sync.get("appSettings", (result) => {
@@ -117,6 +119,43 @@ export default function SettingsTab() {
           Reset
         </button>
       </div>
+
+      <div className="border-t border-gray-100 pt-4">
+        <button
+          onClick={() => setConfirmClear(true)}
+          className="w-full py-2 text-sm text-red-500 hover:text-red-700 border border-red-200 hover:border-red-300 rounded-lg transition-colors"
+        >
+          Clear all stored data
+        </button>
+      </div>
+
+      {confirmClear && (
+        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
+          <div className="bg-white rounded-xl shadow-lg p-5 mx-4 max-w-xs w-full">
+            <p className="text-sm font-medium text-gray-800 mb-1">Clear all data?</p>
+            <p className="text-xs text-gray-500 mb-4">
+              All scraped products and sessions will be permanently deleted from IndexedDB.
+            </p>
+            <div className="flex gap-2">
+              <button
+                onClick={() => setConfirmClear(false)}
+                className="flex-1 text-sm border border-gray-200 rounded-lg py-2 hover:bg-gray-50"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={async () => {
+                  await clearAll();
+                  setConfirmClear(false);
+                }}
+                className="flex-1 text-sm bg-red-500 hover:bg-red-600 text-white rounded-lg py-2 font-medium"
+              >
+                Clear All
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -33,20 +33,39 @@ function scrapeProduct(): Product {
     discountPercent = Math.round(((originalPrice - price) / originalPrice) * 100);
   }
 
-  // --- Images (main gallery only, scoped to #leftContent) ---
+  // --- Images ---
+  // Temu lazy-loads off-screen thumbnails: loaded imgs have a real kwcdn URL in
+  // `src`, but unloaded ones set src to a 1px base64 GIF and put the real URL in
+  // `data-src`. We must read both. Scoped to #leftContent to avoid other images.
   const leftContent = document.querySelector("#leftContent");
-  const galleryImgs = getAll('[role="listbox"] ._22_BWn2A img', leftContent ?? document);
-  const images = [
-    ...new Set(
-      galleryImgs
-        .map((el) => {
-          const src = (el as HTMLImageElement).src;
-          // Strip resize query params (e.g. ?imageView2/2/w/180/q/70/format/avif) to get full-size image
-          return src ? src.split("?")[0] : null;
-        })
-        .filter((src): src is string => !!src && src.startsWith("http"))
-    ),
-  ];
+  const container = leftContent ?? document;
+
+  // Helper: resolve the real URL from an img element (loaded or lazy-not-yet-loaded)
+  function resolveImgUrl(el: HTMLImageElement): string | null {
+    // data-src is set on lazy images before they load; prefer it when present
+    const candidate = el.dataset.src ?? (el.src?.startsWith("http") ? el.src : null);
+    if (!candidate?.includes("kwcdn.com")) return null;
+    return candidate.split("?")[0];
+  }
+
+  // 1st pass: semantic [role="option"] items inside the product listbox — each
+  // option is one thumbnail and always contains exactly one product img.
+  const listbox = container.querySelector('[role="listbox"]');
+  let rawUrls: Array<string | null> = listbox
+    ? Array.from(listbox.querySelectorAll<HTMLImageElement>('[role="option"] img')).map(resolveImgUrl)
+    : [];
+
+  // 2nd pass: fall back to all imgs in the listbox (handles markup variations)
+  if (rawUrls.filter(Boolean).length === 0 && listbox) {
+    rawUrls = Array.from(listbox.querySelectorAll<HTMLImageElement>("img")).map(resolveImgUrl);
+  }
+
+  // 3rd pass: scan entire #leftContent for any kwcdn image (broadest fallback)
+  if (rawUrls.filter(Boolean).length === 0) {
+    rawUrls = Array.from(container.querySelectorAll<HTMLImageElement>("img")).map(resolveImgUrl);
+  }
+
+  const images = [...new Set(rawUrls.filter((s): s is string => s !== null))];
 
   // --- Category (breadcrumb) ---
   const breadcrumbLinks = getAll("nav ol a._2Tl9qLr1");
@@ -140,6 +159,12 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message.action === "SCRAPE_PRODUCT") {
     try {
       const product = scrapeProduct();
+      // Warn if selectors likely outdated (no title and no images)
+      if (!product.title && product.images.length === 0) {
+        chrome.runtime
+          .sendMessage({ action: "SELECTOR_WARNING", payload: { type: "product" } })
+          .catch(() => {});
+      }
       sendResponse({ success: true, payload: product });
     } catch (err) {
       sendResponse({ success: false, error: String(err) });

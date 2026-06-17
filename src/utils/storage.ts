@@ -1,6 +1,6 @@
 import { openDB } from "idb";
 import type { DBSchema } from "idb";
-import type { ProductCard, StoredProduct, StoredSession, ProductFilters } from "./types";
+import type { Product, ProductCard, StoredProduct, StoredSession, ProductFilters } from "./types";
 
 interface TemuDB extends DBSchema {
   products: {
@@ -54,9 +54,41 @@ export async function saveProducts(
   const tx = db.transaction("products", "readwrite");
   for (const card of cards) {
     const storeKey = `${sessionId}::${card.url}`;
-    await tx.store.put({ ...card, sessionId, storeKey } as StoredProduct);
+    await tx.store.put({ ...card, sessionId, storeKey, scrapeType: "card" } as StoredProduct);
   }
   await tx.done;
+}
+
+export async function saveFullProduct(sessionId: string, product: Product): Promise<void> {
+  const db = await getDb();
+  const storeKey = `${sessionId}::${product.url}`;
+  const stored: StoredProduct = {
+    productId: product.productId,
+    title: product.title,
+    price: product.price,
+    originalPrice: product.originalPrice,
+    discountPercent: product.discountPercent,
+    thumbnail: product.images[0] ?? null,
+    rating: product.rating,
+    reviewCount: product.reviewCount,
+    isSponsored: false,
+    url: product.url,
+    scrapedAt: product.scrapedAt,
+    storeKey,
+    sessionId,
+    scrapeType: "full",
+    subtitle: product.subtitle,
+    currency: product.currency,
+    images: product.images,
+    category: product.category,
+    soldCount: product.soldCount,
+    sellerName: product.sellerName,
+    shippingInfo: product.shippingInfo,
+    variants: product.variants,
+    reviews: product.reviews,
+    description: product.description,
+  };
+  await db.put("products", stored);
 }
 
 export async function getProducts(filters?: ProductFilters): Promise<StoredProduct[]> {
@@ -110,6 +142,16 @@ export async function deleteSession(sessionId: string): Promise<void> {
   }
   await tx.objectStore("sessions").delete(sessionId);
   await tx.done;
+}
+
+export async function getProductsByKeys(keys: string[]): Promise<StoredProduct[]> {
+  const db = await getDb();
+  const results: StoredProduct[] = [];
+  for (const key of keys) {
+    const item = await db.get("products", key);
+    if (item) results.push(item);
+  }
+  return results;
 }
 
 export async function clearAll(): Promise<void> {

@@ -1,5 +1,5 @@
 import Papa from "papaparse";
-import type { Product, ProductCard } from "./types";
+import type { Product, ProductCard, StoredProduct } from "./types";
 
 export function toCSV(products: Product[]): string {
   const rows = products.flatMap((p) => {
@@ -61,6 +61,59 @@ export function toCSVCards(cards: ProductCard[]): string {
 
 export function toJSONCards(cards: ProductCard[]): string {
   return JSON.stringify(cards, null, 2);
+}
+
+export function exportStoredProducts(
+  products: StoredProduct[],
+  format: "csv" | "json"
+): string {
+  if (format === "json") {
+    const data = products.map(({ storeKey: _sk, sessionId: _sid, scrapeType: _st, ...rest }) => rest);
+    return JSON.stringify(data, null, 2);
+  }
+
+  // CSV: flatten per-row, expanding variants for full products
+  const rows = products.flatMap((p) => {
+    const base = {
+      productId: p.productId,
+      title: p.title,
+      price: p.price,
+      originalPrice: p.originalPrice,
+      discountPercent: p.discountPercent,
+      rating: p.rating,
+      reviewCount: p.reviewCount,
+      isSponsored: p.isSponsored,
+      url: p.url,
+      scrapedAt: p.scrapedAt,
+      // Full product fields (null for card-only scrapes)
+      subtitle: p.subtitle ?? null,
+      currency: p.currency ?? null,
+      category: p.category ?? null,
+      soldCount: p.soldCount ?? null,
+      sellerName: p.sellerName ?? null,
+      shippingInfo: p.shippingInfo ?? null,
+      description: p.description ?? null,
+      thumbnail: p.thumbnail,
+      images: p.images?.join("|") ?? null,
+      reviews: p.reviews
+        ?.map((r) => `[${r.rating}★] ${r.reviewer} (${r.date}): ${r.body}`)
+        .join(" || ") ?? null,
+    };
+
+    const variants = p.variants;
+    if (!variants || variants.length === 0) {
+      return [{ ...base, variantLabel: null, variantValue: null, variantPrice: null }];
+    }
+    return variants.map((v) => ({
+      ...base,
+      price: v.price ?? p.price,
+      variantLabel: v.label,
+      variantValue: v.value,
+      variantPrice: v.price,
+    }));
+  });
+
+  return Papa.unparse(rows);
 }
 
 export function getFilename(format: "csv" | "json", prefix = "temu-products"): string {

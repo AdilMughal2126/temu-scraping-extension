@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { getProducts, getSessions, deleteSession, clearAll } from "../../utils/storage";
-import { toCSVCards, toJSONCards, downloadFile, getFilename } from "../../utils/exporter";
+import { exportStoredProducts, downloadFile, getFilename } from "../../utils/exporter";
 import type { StoredProduct, StoredSession } from "../../utils/types";
 
 type SortCol =
@@ -15,7 +15,12 @@ type SortDir = "asc" | "desc";
 
 const PAGE_SIZE = 50;
 
-export default function DataTable() {
+interface Props {
+  selectedKeys: Set<string>;
+  onSelectionChange: (keys: Set<string>) => void;
+}
+
+export default function DataTable({ selectedKeys, onSelectionChange }: Props) {
   const [products, setProducts] = useState<StoredProduct[]>([]);
   const [sessions, setSessions] = useState<StoredSession[]>([]);
   const [loading, setLoading] = useState(true);
@@ -34,10 +39,7 @@ export default function DataTable() {
   // Pagination
   const [page, setPage] = useState(1);
 
-  // Selection
-  const [selected, setSelected] = useState<Set<string>>(new Set());
-
-  // Confirm clear
+  // Confirm dialogs
   const [confirmClear, setConfirmClear] = useState(false);
   const [confirmDeleteSession, setConfirmDeleteSession] = useState(false);
 
@@ -57,7 +59,6 @@ export default function DataTable() {
       setProducts(prods);
       setSessions(sess);
       setPage(1);
-      setSelected(new Set());
     } finally {
       setLoading(false);
     }
@@ -67,10 +68,9 @@ export default function DataTable() {
     load();
   }, [load]);
 
-  // Auto-refresh when a scrape completes
   useEffect(() => {
     const handler = (msg: { action: string }) => {
-      if (msg.action === "SCRAPE_COMPLETE") load();
+      if (msg.action === "SCRAPE_COMPLETE" || msg.action === "BULK_COMPLETE") load();
     };
     chrome.runtime.onMessage.addListener(handler);
     return () => chrome.runtime.onMessage.removeListener(handler);
@@ -103,42 +103,37 @@ export default function DataTable() {
   // ── Selection ────────────────────────────────────────────────────────────
 
   const allPageSelected =
-    pageItems.length > 0 && pageItems.every((p) => selected.has(p.storeKey));
+    pageItems.length > 0 && pageItems.every((p) => selectedKeys.has(p.storeKey));
 
   function toggleSelectAll() {
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (allPageSelected) {
-        pageItems.forEach((p) => next.delete(p.storeKey));
-      } else {
-        pageItems.forEach((p) => next.add(p.storeKey));
-      }
-      return next;
-    });
+    const next = new Set(selectedKeys);
+    if (allPageSelected) {
+      pageItems.forEach((p) => next.delete(p.storeKey));
+    } else {
+      pageItems.forEach((p) => next.add(p.storeKey));
+    }
+    onSelectionChange(next);
   }
 
   function toggleRow(key: string) {
-    setSelected((prev) => {
-      const next = new Set(prev);
-      next.has(key) ? next.delete(key) : next.add(key);
-      return next;
-    });
+    const next = new Set(selectedKeys);
+    next.has(key) ? next.delete(key) : next.add(key);
+    onSelectionChange(next);
   }
 
   // ── Export ───────────────────────────────────────────────────────────────
 
   function handleExport(format: "csv" | "json") {
     const exportItems =
-      selected.size > 0
-        ? products.filter((p) => selected.has(p.storeKey))
+      selectedKeys.size > 0
+        ? products.filter((p) => selectedKeys.has(p.storeKey))
         : products;
-
-    const { storeKey: _a, sessionId: _b, ..._ } = exportItems[0] ?? {};
-    void _;
-    const cards = exportItems.map(({ storeKey: _sk, sessionId: _sid, ...card }) => card);
-    const content = format === "csv" ? toCSVCards(cards) : toJSONCards(cards);
-    const mime = format === "csv" ? "text/csv" : "application/json";
-    downloadFile(content, getFilename(format, "temu-data"), mime);
+    const content = exportStoredProducts(exportItems, format);
+    downloadFile(
+      content,
+      getFilename(format, "temu-data"),
+      format === "csv" ? "text/csv" : "application/json"
+    );
   }
 
   // ── Clear / Delete ───────────────────────────────────────────────────────
@@ -146,6 +141,7 @@ export default function DataTable() {
   async function handleClearAll() {
     await clearAll();
     setConfirmClear(false);
+    onSelectionChange(new Set());
     await load();
   }
 
@@ -154,6 +150,7 @@ export default function DataTable() {
     await deleteSession(filterSession);
     setFilterSession("");
     setConfirmDeleteSession(false);
+    onSelectionChange(new Set());
     await load();
   }
 
@@ -182,8 +179,6 @@ export default function DataTable() {
     );
   }
 
-  // ── Render ───────────────────────────────────────────────────────────────
-
   if (loading) {
     return (
       <div className="flex items-center justify-center py-12 text-gray-400 text-sm">
@@ -192,7 +187,7 @@ export default function DataTable() {
     );
   }
 
-  const exportCount = selected.size > 0 ? selected.size : products.length;
+  const exportCount = selectedKeys.size > 0 ? selectedKeys.size : products.length;
 
   return (
     <div className="flex flex-col gap-3">
@@ -269,12 +264,21 @@ export default function DataTable() {
         ) : (
           <>
             {products.length} product{products.length !== 1 ? "s" : ""}
-            {selected.size > 0 && ` · ${selected.size} selected`}
+            {selectedKeys.size > 0 && (
+              <span>
+                {" "}· {selectedKeys.size} selected{" "}
+                <button
+                  onClick={() => onSelectionChange(new Set())}
+                  className="underline text-gray-500 hover:text-gray-700"
+                >
+                  Clear
+                </button>
+              </span>
+            )}
           </>
         )}
       </div>
 
-      {/* Table */}
       {products.length === 0 ? (
         <div className="text-center py-10 text-sm text-gray-400 bg-gray-50 rounded-lg">
           <p className="font-medium text-gray-500 mb-1">No data yet</p>
@@ -308,12 +312,12 @@ export default function DataTable() {
                 {pageItems.map((p) => (
                   <tr
                     key={p.storeKey}
-                    className={`border-b border-gray-50 hover:bg-orange-50 transition-colors ${selected.has(p.storeKey) ? "bg-orange-50" : ""}`}
+                    className={`border-b border-gray-50 hover:bg-orange-50 transition-colors ${selectedKeys.has(p.storeKey) ? "bg-orange-50" : ""}`}
                   >
                     <td className="px-2 py-1.5">
                       <input
                         type="checkbox"
-                        checked={selected.has(p.storeKey)}
+                        checked={selectedKeys.has(p.storeKey)}
                         onChange={() => toggleRow(p.storeKey)}
                         className="accent-orange-500"
                       />
@@ -358,7 +362,6 @@ export default function DataTable() {
             </table>
           </div>
 
-          {/* Pagination */}
           {totalPages > 1 && (
             <div className="flex items-center justify-center gap-2 text-xs">
               <button
@@ -381,11 +384,10 @@ export default function DataTable() {
             </div>
           )}
 
-          {/* Export bar */}
           <div className="flex items-center gap-2 pt-1 border-t border-gray-100">
             <span className="text-xs text-gray-400 flex-1">
-              {selected.size > 0
-                ? `Export ${selected.size} selected`
+              {selectedKeys.size > 0
+                ? `Export ${selectedKeys.size} selected`
                 : `Export all ${exportCount}`}
             </span>
             <button
@@ -404,7 +406,6 @@ export default function DataTable() {
         </>
       )}
 
-      {/* Confirm: Delete session */}
       {confirmDeleteSession && (
         <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
           <div className="bg-white rounded-xl shadow-lg p-5 mx-4 max-w-xs w-full">
@@ -430,7 +431,6 @@ export default function DataTable() {
         </div>
       )}
 
-      {/* Confirm: Clear all */}
       {confirmClear && (
         <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
           <div className="bg-white rounded-xl shadow-lg p-5 mx-4 max-w-xs w-full">
