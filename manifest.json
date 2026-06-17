@@ -1,0 +1,49 @@
+{
+  "manifest_version": 3,
+  "name": "Temu Scraper",
+  "version": "1.0.0",
+  "description": "Scrape product and search pages on Temu and export to CSV or JSON.",
+  "permissions": ["tabs", "storage", "downloads", "scripting", "activeTab"],
+  "host_permissions": ["https://www.temu.com/*"],
+  "background": {
+    "service_worker": "src/background/service-worker.ts",
+    "type": "module"
+  },
+  "action": {
+    "default_popup": "src/popup/index.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.temu.com/goods.html*",
+        "https://www.temu.com/*/goods.html*",
+        "https://www.temu.com/ul/*.html*",
+        "https://www.temu.com/*-g-*.html*",
+        "https://www.temu.com/*-g*.html*",
+        "https://www.temu.com/-w-*.html*"
+      ],
+      "js": ["src/content/product.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://www.temu.com/search_result.html*",
+        "https://www.temu.com/*/search_result.html*"
+      ],
+      "js": ["src/content/search.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

@@ -1,0 +1,122 @@
+export interface ProductVariant {
+  label: string;
+  value: string;
+  price: number | null;
+}
+
+export interface Review {
+  reviewer: string | null;
+  rating: number | null;
+  date: string | null;
+  body: string | null;
+}
+
+export interface Product {
+  productId: string | null;
+  title: string | null;
+  subtitle: string | null;
+  price: number | null;
+  originalPrice: number | null;
+  discountPercent: number | null;
+  currency: string | null;
+  images: string[];
+  category: string | null;
+  rating: number | null;
+  reviewCount: number | null;
+  soldCount: string | null;
+  sellerName: string | null;
+  shippingInfo: string | null;
+  variants: ProductVariant[];
+  reviews: Review[];
+  description: string | null;
+  url: string;
+  scrapedAt: string;
+}
+
+export interface ProductCard {
+  productId: string | null;
+  title: string | null;
+  price: number | null;
+  originalPrice: number | null;
+  discountPercent: number | null;
+  thumbnail: string | null;
+  rating: number | null;
+  reviewCount: number | null;
+  isSponsored: boolean;
+  url: string;
+  scrapedAt: string;
+}
+
+export interface ScrapeSession {
+  sessionId: string;
+  name: string;
+  type: "product" | "search" | "bulk";
+  startedAt: string;
+  endedAt: string | null;
+  productCount: number;
+}
+
+export type ScrapeMessageAction =
+  | "SCRAPE_PRODUCT"
+  | "SCRAPE_SEARCH"
+  | "START_SCRAPE"
+  | "SCRAPE_BATCH"
+  | "STOP_SCRAPE"
+  | "GET_SCRAPE_STATE"
+  | "EXPORT"
+  | "PROGRESS"
+  | "SCRAPE_COMPLETE"
+  | "SCRAPE_ERROR";
+
+export interface ScrapeMessage {
+  action: ScrapeMessageAction;
+  payload?: unknown;
+}
+
+export interface ProgressUpdate {
+  page: number;
+  totalPages: number;
+  count: number;
+  newCards?: ProductCard[];
+}
+
+export interface ScrapeState {
+  active: boolean;
+  page: number;
+  totalPages: number;
+  count: number;
+  cards: ProductCard[];
+}
+
+export interface ExportMessage {
+  action: "EXPORT";
+  payload: {
+    format: "csv" | "json";
+    products: Product[];
+    filename: string;
+  };
+}
+
+export interface ScrapeResultMessage {
+  action: "SCRAPE_COMPLETE";
+  payload: Product;
+}
+
+export interface ScrapeErrorMessage {
+  action: "SCRAPE_ERROR";
+  payload: { error: string };
+}
+
+export interface AppSettings {
+  delayMs: number;
+  jitterEnabled: boolean;
+  maxPages: number;
+  autoDeduplication: boolean;
+}
+
+export const DEFAULT_SETTINGS: AppSettings = {
+  delayMs: 2000,
+  jitterEnabled: true,
+  maxPages: 10,
+  autoDeduplication: true,
+};
