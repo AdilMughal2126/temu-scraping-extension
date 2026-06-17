@@ -1,14 +1,44 @@
 import type { Product, ProductCard } from "../utils/types";
+import { saveSession, saveProducts, updateSession } from "../utils/storage";
 
-// In-memory scrape state (cleared on service worker restart)
+// ── In-memory scrape state (cleared on service worker restart) ─────────────
 let activeScrapeTabId: number | null = null;
 let scrapeCards: ProductCard[] = [];
 let scrapeActive = false;
 let scrapePage = 0;
 let scrapeTotalPages = 0;
+let activeSessionId: string | null = null;
+
+// ── Session helpers ────────────────────────────────────────────────────────
+
+async function getPersistedSessionId(): Promise<string | null> {
+  const result = await chrome.storage.session.get("_activeSessionId");
+  return (result._activeSessionId as string) ?? null;
+}
+
+async function persistSessionId(id: string | null): Promise<void> {
+  if (id === null) {
+    await chrome.storage.session.remove("_activeSessionId");
+  } else {
+    await chrome.storage.session.set({ _activeSessionId: id });
+  }
+}
+
+function extractSearchQuery(url: string): string {
+  try {
+    return new URL(url).searchParams.get("search_key") ?? "unknown";
+  } catch {
+    return "unknown";
+  }
+}
+
+function nowIso(): string {
+  return new Date().toISOString();
+}
+
+// ── Message listener ───────────────────────────────────────────────────────
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-  // ── Popup → SW (async, respond with return true) ────────────────────────
   if (message.action === "SCRAPE_PRODUCT") {
     handleScrapeProduct().then(sendResponse).catch((err) => {
       sendResponse({ success: false, error: String(err) });
@@ -23,25 +53,28 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     return true;
   }
 
-  // ── SCRAPE_SEARCH: respond immediately, do async work in background ──────
-  // Returning true + async sendResponse is unreliable in MV3 (SW can be
-  // terminated before sendResponse fires). Respond sync, surface errors via
-  // SCRAPE_ERROR broadcast instead.
   if (message.action === "SCRAPE_SEARCH") {
     const maxPages: number = message.payload?.maxPages ?? 10;
     scrapeCards = [];
     scrapeActive = true;
     scrapePage = 0;
     scrapeTotalPages = maxPages;
-    sendResponse({ success: true }); // immediate ack to popup
 
-    startSearchScrape(maxPages); // fire-and-forget
+    const sessionId = crypto.randomUUID();
+    activeSessionId = sessionId;
+    persistSessionId(sessionId);
+
+    sendResponse({ success: true });
+    startSearchScrape(maxPages, sessionId);
     return false;
   }
 
-  // ── STOP_SCRAPE: respond immediately ────────────────────────────────────
   if (message.action === "STOP_SCRAPE") {
     scrapeActive = false;
+    finalizeSession(activeSessionId, scrapePage).then(() => {
+      activeSessionId = null;
+      persistSessionId(null);
+    });
     sendResponse({ success: true });
     if (activeScrapeTabId !== null) {
       chrome.tabs
@@ -62,84 +95,116 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     return false;
   }
 
-  // ── Content script → SW ─────────────────────────────────────────────────
-  // Content script fires these without a response callback — no sendResponse needed.
-
   if (message.action === "SCRAPE_BATCH") {
     const { cards, page, totalPages } = message.payload as {
       cards: ProductCard[];
       page: number;
       totalPages: number;
     };
-    console.log(`[SW] SCRAPE_BATCH page=${page}/${totalPages} cards=${cards.length}`);
     scrapeCards.push(...cards);
     scrapePage = page;
     scrapeTotalPages = totalPages;
 
-    // Pass the new batch cards to popup so it accumulates them locally.
-    // This avoids the MV3 problem where scrapeCards resets if SW is restarted
-    // between batches — popup now owns the accumulated state.
-    console.log("[SW] broadcasting PROGRESS, total so far:", scrapeCards.length);
-    chrome.runtime
-      .sendMessage({
-        action: "PROGRESS",
-        payload: { page, totalPages, count: scrapeCards.length, newCards: cards },
-      })
-      .catch((e) => console.warn("[SW] PROGRESS broadcast failed (popup closed?):", e));
+    // Persist batch to IndexedDB (fire and forget)
+    (async () => {
+      let sid = activeSessionId;
+      if (!sid) {
+        sid = await getPersistedSessionId();
+        if (sid) activeSessionId = sid;
+      }
+      if (sid) {
+        await saveProducts(sid, cards);
+        await updateSession(sid, { productCount: scrapeCards.length, pageCount: page });
+      }
+
+      chrome.runtime
+        .sendMessage({
+          action: "PROGRESS",
+          payload: { page, totalPages, count: scrapeCards.length, newCards: cards },
+        })
+        .catch(() => {});
+    })();
+
     return false;
   }
 
   if (message.action === "SCRAPE_COMPLETE") {
-    console.log("[SW] SCRAPE_COMPLETE, total cards:", scrapeCards.length);
     scrapeActive = false;
-    // Don't send scrapeCards here — popup has accumulated them from PROGRESS.
-    // Only send the final count as confirmation.
-    chrome.runtime
-      .sendMessage({
-        action: "SCRAPE_COMPLETE",
-        payload: { totalCount: scrapeCards.length },
-      })
-      .catch(() => {});
+    const sid = activeSessionId;
+
+    (async () => {
+      if (sid) {
+        await finalizeSession(sid, scrapePage);
+        activeSessionId = null;
+        await persistSessionId(null);
+      }
+      chrome.runtime
+        .sendMessage({
+          action: "SCRAPE_COMPLETE",
+          payload: { totalCount: scrapeCards.length },
+        })
+        .catch(() => {});
+    })();
+
     return false;
   }
 
   if (message.action === "SCRAPE_ERROR") {
-    console.error("[SW] SCRAPE_ERROR from content script:", message.payload);
     scrapeActive = false;
-    chrome.runtime
-      .sendMessage({ action: "SCRAPE_ERROR", payload: message.payload })
-      .catch(() => {});
+    const sid = activeSessionId;
+
+    (async () => {
+      if (sid) {
+        await finalizeSession(sid, scrapePage);
+        activeSessionId = null;
+        await persistSessionId(null);
+      }
+      chrome.runtime
+        .sendMessage({ action: "SCRAPE_ERROR", payload: message.payload })
+        .catch(() => {});
+    })();
+
     return false;
   }
 });
 
 // ── Handlers ───────────────────────────────────────────────────────────────
 
-async function startSearchScrape(maxPages: number): Promise<void> {
+async function startSearchScrape(maxPages: number, sessionId: string): Promise<void> {
   try {
-    console.log("[SW] startSearchScrape — querying active tab");
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    console.log("[SW] active tab:", tab?.id, tab?.url);
     if (!tab?.id) throw new Error("No active tab found");
 
     activeScrapeTabId = tab.id;
 
-    console.log("[SW] injecting search.js into tab", tab.id);
+    const query = tab.url ? extractSearchQuery(tab.url) : "unknown";
+    const date = new Date().toLocaleDateString("en-US", { month: "short", day: "numeric" });
+
+    await saveSession({
+      sessionId,
+      name: `Search: ${query} — ${date}`,
+      type: "search",
+      startedAt: nowIso(),
+      endedAt: null,
+      pageCount: 0,
+      productCount: 0,
+    });
+
     await chrome.scripting.executeScript({
       target: { tabId: tab.id },
       files: ["src/content/search.js"],
     });
-    console.log("[SW] search.js injected");
 
-    console.log("[SW] sending START_SCRAPE to content script");
     const ack = await chrome.tabs.sendMessage(tab.id, {
       action: "START_SCRAPE",
       payload: { maxPages },
     });
-    console.log("[SW] START_SCRAPE ack from content script:", ack);
+    console.log("[SW] START_SCRAPE ack:", ack);
   } catch (err) {
     console.error("[SW] startSearchScrape error:", err);
     scrapeActive = false;
+    activeSessionId = null;
+    await persistSessionId(null);
     chrome.runtime
       .sendMessage({
         action: "SCRAPE_ERROR",
@@ -147,6 +212,11 @@ async function startSearchScrape(maxPages: number): Promise<void> {
       })
       .catch(() => {});
   }
+}
+
+async function finalizeSession(sessionId: string | null, pageCount: number): Promise<void> {
+  if (!sessionId) return;
+  await updateSession(sessionId, { endedAt: nowIso(), pageCount });
 }
 
 async function handleScrapeProduct(): Promise<{
@@ -164,17 +234,56 @@ async function handleScrapeProduct(): Promise<{
     });
 
     return new Promise((resolve) => {
-      chrome.tabs.sendMessage(tab.id!, { action: "SCRAPE_PRODUCT" }, (response) => {
+      chrome.tabs.sendMessage(tab.id!, { action: "SCRAPE_PRODUCT" }, async (response) => {
         if (chrome.runtime.lastError) {
           resolve({ success: false, error: chrome.runtime.lastError.message });
-        } else {
-          resolve(response ?? { success: false, error: "No response from content script" });
+          return;
         }
+        if (!response?.success || !response?.payload) {
+          resolve(response ?? { success: false, error: "No response from content script" });
+          return;
+        }
+
+        const product: Product = response.payload;
+
+        // Persist to IndexedDB as a single-product session
+        const sessionId = crypto.randomUUID();
+        const date = new Date().toLocaleDateString("en-US", { month: "short", day: "numeric" });
+        await saveSession({
+          sessionId,
+          name: `Product: ${product.title ?? "unknown"} — ${date}`,
+          type: "product",
+          startedAt: nowIso(),
+          endedAt: nowIso(),
+          pageCount: 1,
+          productCount: 1,
+        });
+
+        const card = productToCard(product);
+        await saveProducts(sessionId, [card]);
+
+        resolve({ success: true, payload: product });
       });
     });
   } catch (err) {
     return { success: false, error: String(err) };
   }
+}
+
+function productToCard(p: Product): ProductCard {
+  return {
+    productId: p.productId,
+    title: p.title,
+    price: p.price,
+    originalPrice: p.originalPrice,
+    discountPercent: p.discountPercent,
+    thumbnail: p.images[0] ?? null,
+    rating: p.rating,
+    reviewCount: p.reviewCount,
+    isSponsored: false,
+    url: p.url,
+    scrapedAt: p.scrapedAt,
+  };
 }
 
 async function handleExport(payload: {

@@ -1,7 +1,18 @@
 import { useState, useEffect } from "react";
 import ScrapeTab from "./components/ScrapeTab";
+import DataTable from "./components/DataTable";
+import ExportTab from "./components/ExportTab";
+import SettingsTab from "./components/SettingsTab";
 
+type Tab = "scrape" | "data" | "export" | "settings";
 type PageType = "product" | "search" | "unsupported" | "loading";
+
+const TABS: { id: Tab; label: string }[] = [
+  { id: "scrape", label: "Scrape" },
+  { id: "data", label: "Data" },
+  { id: "export", label: "Export" },
+  { id: "settings", label: "Settings" },
+];
 
 function detectPageType(url: string): PageType {
   if (!url.includes("temu.com")) return "unsupported";
@@ -23,23 +34,46 @@ function detectPageType(url: string): PageType {
 }
 
 export default function App() {
+  const [tab, setTab] = useState<Tab>("scrape");
   const [pageType, setPageType] = useState<PageType>("loading");
 
   useEffect(() => {
-    chrome.tabs.query({ active: true, currentWindow: true }, ([tab]) => {
-      setPageType(tab?.url ? detectPageType(tab.url) : "unsupported");
+    chrome.tabs.query({ active: true, currentWindow: true }, ([activeTab]) => {
+      setPageType(activeTab?.url ? detectPageType(activeTab.url) : "unsupported");
     });
   }, []);
 
   return (
-    <div className="w-[400px] min-h-[300px] bg-white font-sans">
-      <div className="bg-orange-500 px-4 py-3 flex items-center justify-between">
+    <div className="w-[400px] min-h-[420px] bg-white font-sans flex flex-col">
+      {/* Header */}
+      <div className="bg-orange-500 px-4 py-3 flex items-center justify-between shrink-0">
         <h1 className="text-white font-bold text-lg">Temu Scraper</h1>
         <PageBadge type={pageType} />
       </div>
 
-      <div className="p-4">
-        <ScrapeTab pageType={pageType} />
+      {/* Tab nav */}
+      <div className="flex border-b border-gray-100 shrink-0">
+        {TABS.map((t) => (
+          <button
+            key={t.id}
+            onClick={() => setTab(t.id)}
+            className={`flex-1 py-2.5 text-xs font-semibold transition-colors ${
+              tab === t.id
+                ? "border-b-2 border-orange-500 text-orange-600"
+                : "text-gray-400 hover:text-gray-600"
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {/* Tab content */}
+      <div className="flex-1 p-4 overflow-y-auto">
+        {tab === "scrape" && <ScrapeTab pageType={pageType} />}
+        {tab === "data" && <DataTable />}
+        {tab === "export" && <ExportTab />}
+        {tab === "settings" && <SettingsTab />}
       </div>
     </div>
   );

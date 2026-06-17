@@ -66,7 +66,11 @@ export type ScrapeMessageAction =
   | "EXPORT"
   | "PROGRESS"
   | "SCRAPE_COMPLETE"
-  | "SCRAPE_ERROR";
+  | "SCRAPE_ERROR"
+  | "GET_SESSIONS"
+  | "GET_PRODUCTS"
+  | "DELETE_SESSION"
+  | "CLEAR_ALL_DATA";
 
 export interface ScrapeMessage {
   action: ScrapeMessageAction;
@@ -112,6 +116,29 @@ export interface AppSettings {
   jitterEnabled: boolean;
   maxPages: number;
   autoDeduplication: boolean;
+}
+
+export interface StoredProduct extends ProductCard {
+  storeKey: string;
+  sessionId: string;
+}
+
+export interface StoredSession {
+  sessionId: string;
+  name: string;
+  type: "product" | "search" | "bulk";
+  startedAt: string;
+  endedAt: string | null;
+  pageCount: number;
+  productCount: number;
+}
+
+export interface ProductFilters {
+  keyword?: string;
+  minPrice?: number | null;
+  maxPrice?: number | null;
+  minRating?: number | null;
+  sessionId?: string | null;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {

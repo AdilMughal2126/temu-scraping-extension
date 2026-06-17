@@ -137,40 +137,46 @@
 **Goal:** Persist all scraped data locally across popup open/close cycles. View, filter, and sort it in the popup.
 
 ### 3.1 Storage Utility (`src/utils/storage.ts`)
-- [ ] Open IndexedDB database `temu-scraper` with two object stores:
-  - `products` — keyed by `productId + scrapedAt`; indexes on `sessionId`, `price`, `rating`
+- [x] Open IndexedDB database `temu-scraper` with two object stores:
+  - `products` — keyed by `storeKey` (sessionId::url); indexes on `sessionId`, `price`, `rating`
   - `sessions` — keyed by `sessionId`; stores session metadata (name, date, type, count)
-- [ ] Implement:
-  - `saveProducts(sessionId, products[])` — bulk insert with deduplication (update if same ID exists)
-  - `getProducts(filters?)` — query with optional price range, rating, keyword filters
-  - `getSessions()` — list all sessions
+- [x] Implement:
+  - `saveProducts(sessionId, products[])` — bulk insert with deduplication (upsert by storeKey)
+  - `getProducts(filters?)` — query with optional price range, rating, keyword, sessionId filters
+  - `getSessions()` — list all sessions sorted newest-first
   - `deleteSession(sessionId)` — remove session + its products
   - `clearAll()` — wipe both stores
 
 ### 3.2 Service Worker — Persist to IndexedDB
-- [ ] On `SCRAPE_BATCH`: call `storage.saveProducts()` instead of holding data in memory
-- [ ] On `EXPORT`: call `storage.getProducts()` to fetch from DB, then export
+- [x] On `SCRAPE_BATCH`: call `storage.saveProducts()` and `updateSession()` (fire-and-forget async)
+- [x] On `SCRAPE_COMPLETE` / `STOP_SCRAPE`: finalize session (set endedAt, pageCount)
+- [x] Active sessionId persisted via `chrome.storage.session` to survive SW restarts
 
 ### 3.3 Session Management
-- [ ] Auto-name sessions: `"Product: {title}"` or `"Search: {query} — {date}"`
-- [ ] Store session start/end time, page count, product count, scrape type
+- [x] Auto-name sessions: `"Product: {title} — {date}"` or `"Search: {query} — {date}"`
+- [x] Store session start/end time, page count, product count, scrape type
+- [x] Product-page scrapes create their own single-product session
 
 ### 3.4 Popup UI — Tab Layout
-- [ ] Refactor `App.tsx` to 4-tab layout: **Scrape | Data | Export | Settings**
-- [ ] Use Tailwind for tab navigation styling
+- [x] Refactor `App.tsx` to 4-tab layout: **Scrape | Data | Export | Settings**
+- [x] Use Tailwind for tab navigation styling
 
 ### 3.5 Data Tab (`src/popup/components/DataTable.tsx`)
-- [ ] Fetch and display all products from IndexedDB on mount
-- [ ] Table columns: Title, Price, Original Price, Discount %, Rating, Reviews, URL, Scraped At
-- [ ] Sortable column headers (click to sort asc/desc)
-- [ ] Search/filter bar:
+- [x] Fetch and display all products from IndexedDB on mount
+- [x] Table columns: Title, Price, Original Price, Discount %, Rating, Reviews, URL, Scraped At
+- [x] Sortable column headers (click to sort asc/desc)
+- [x] Search/filter bar:
   - Keyword filter (matches title)
   - Price range: min/max inputs
   - Min rating: dropdown (Any / 4+ / 4.5+)
-- [ ] Row checkboxes for selective export
-- [ ] "Select all" / "Deselect all" checkbox in header
-- [ ] "Clear all data" button with confirmation dialog
-- [ ] Session filter dropdown: show products from a specific session or all
+- [x] Row checkboxes for selective export
+- [x] "Select all" / "Deselect all" checkbox in header (per-page)
+- [x] "Clear all data" button with confirmation dialog
+- [x] Session filter dropdown: show products from a specific session or all
+- [x] Delete session button with confirmation dialog
+- [x] Pagination: 50 rows per page
+- [x] Auto-refresh on SCRAPE_COMPLETE message
+- [x] Export selected (or all) directly from DataTable as CSV/JSON
 
 **Phase 3 Exit Criteria:**
 - Scraped data persists after popup is closed and reopened
