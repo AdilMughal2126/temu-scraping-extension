@@ -27,7 +27,6 @@ export default function ExportTab({ selectedKeys }: Props) {
     getSessions().then(setSessions);
   }, []);
 
-  // Update count preview reactively
   useEffect(() => {
     let cancelled = false;
 
@@ -46,10 +45,11 @@ export default function ExportTab({ selectedKeys }: Props) {
     }
 
     updateCount();
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, [scope, filterSession, selectedKeys]);
 
-  // Update filename extension suggestion when format changes
   useEffect(() => {
     setFilename((prev) => {
       const base = prev.replace(/\.(csv|json)$/, "");
@@ -79,50 +79,50 @@ export default function ExportTab({ selectedKeys }: Props) {
     }
   }
 
+  const scopeOptions: { value: Scope; label: string; disabled?: boolean }[] = [
+    { value: "all", label: "All products" },
+    {
+      value: "selected",
+      label: `Selected rows (${selectedKeys.size})`,
+      disabled: selectedKeys.size === 0,
+    },
+    { value: "session", label: "Specific session" },
+  ];
+
+  const sectionLabel = "text-[10px] font-semibold text-muted uppercase tracking-widest mb-2";
+  const inputCls =
+    "w-full text-sm bg-raised border border-border text-text rounded-lg px-3 py-2 focus:outline-none focus:border-accent placeholder:text-muted";
+
   return (
     <div className="space-y-5">
       {/* Format */}
       <div>
-        <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">
-          Format
-        </p>
-        <div className="flex gap-4">
+        <p className={sectionLabel}>Format</p>
+        <div className="flex gap-2">
           {(["csv", "json"] as Format[]).map((f) => (
-            <label key={f} className="flex items-center gap-2 cursor-pointer">
-              <input
-                type="radio"
-                name="export-format"
-                value={f}
-                checked={format === f}
-                onChange={() => setFormat(f)}
-                className="accent-orange-500"
-              />
-              <span className="text-sm font-medium text-gray-700 uppercase">{f}</span>
-            </label>
+            <button
+              key={f}
+              onClick={() => setFormat(f)}
+              className={`px-4 py-1.5 rounded-md text-xs font-bold tracking-wider uppercase transition-colors ${
+                format === f
+                  ? "bg-accent text-white"
+                  : "bg-raised text-muted hover:text-text border border-border"
+              }`}
+            >
+              {f}
+            </button>
           ))}
         </div>
       </div>
 
       {/* Scope */}
       <div>
-        <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">
-          Scope
-        </p>
-        <div className="space-y-2">
-          {(
-            [
-              { value: "all", label: "All products" },
-              {
-                value: "selected",
-                label: `Selected rows (${selectedKeys.size})`,
-                disabled: selectedKeys.size === 0,
-              },
-              { value: "session", label: "Specific session" },
-            ] as { value: Scope; label: string; disabled?: boolean }[]
-          ).map((opt) => (
+        <p className={sectionLabel}>Scope</p>
+        <div className="space-y-2.5">
+          {scopeOptions.map((opt) => (
             <label
               key={opt.value}
-              className={`flex items-center gap-2 cursor-pointer ${opt.disabled ? "opacity-40 cursor-not-allowed" : ""}`}
+              className={`flex items-center gap-2.5 cursor-pointer ${opt.disabled ? "opacity-40 cursor-not-allowed" : ""}`}
             >
               <input
                 type="radio"
@@ -131,15 +131,15 @@ export default function ExportTab({ selectedKeys }: Props) {
                 checked={scope === opt.value}
                 onChange={() => !opt.disabled && setScope(opt.value)}
                 disabled={opt.disabled}
-                className="accent-orange-500"
+                className="accent-accent w-3.5 h-3.5 shrink-0"
               />
-              <span className="text-sm text-gray-700">{opt.label}</span>
+              <span className="text-sm text-text">{opt.label}</span>
             </label>
           ))}
         </div>
 
         {scope === "selected" && selectedKeys.size === 0 && (
-          <p className="mt-2 text-xs text-amber-600 bg-amber-50 rounded-md px-2 py-1.5">
+          <p className="mt-2 text-xs text-warn bg-warn/10 border border-warn/20 rounded-md px-2.5 py-1.5">
             Select rows in the Data tab first
           </p>
         )}
@@ -148,7 +148,7 @@ export default function ExportTab({ selectedKeys }: Props) {
           <select
             value={filterSession}
             onChange={(e) => setFilterSession(e.target.value)}
-            className="mt-2 w-full text-sm border border-gray-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-orange-400 bg-white"
+            className={`mt-2 ${inputCls}`}
           >
             <option value="">All sessions</option>
             {sessions.map((s) => (
@@ -162,30 +162,30 @@ export default function ExportTab({ selectedKeys }: Props) {
 
       {/* Filename */}
       <div>
-        <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">
-          Filename
-        </p>
-        <div className="flex items-center gap-1">
+        <p className={sectionLabel}>Filename</p>
+        <div className="flex items-center gap-1.5">
           <input
             type="text"
             value={filename}
             onChange={(e) => setFilename(e.target.value)}
-            className="flex-1 text-sm border border-gray-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-orange-400"
+            className={`flex-1 ${inputCls} font-mono text-xs`}
           />
-          <span className="text-sm text-gray-400 whitespace-nowrap">.{format}</span>
+          <span className="text-xs text-muted whitespace-nowrap font-mono">.{format}</span>
         </div>
       </div>
 
       {/* Count preview */}
-      <div className="bg-gray-50 rounded-lg px-4 py-3 text-sm text-gray-600">
-        <span className="font-semibold text-gray-800">{count}</span> product
-        {count !== 1 ? "s" : ""} will be exported
+      <div className="bg-raised border border-border rounded-lg px-4 py-3 flex items-baseline gap-2">
+        <span className="text-2xl font-bold font-mono text-text leading-none">{count}</span>
+        <span className="text-xs text-muted">
+          product{count !== 1 ? "s" : ""} will be exported
+        </span>
       </div>
 
       <button
         onClick={handleExport}
         disabled={count === 0 || loading || (scope === "selected" && selectedKeys.size === 0)}
-        className="w-full bg-orange-500 hover:bg-orange-600 disabled:bg-orange-300 text-white font-semibold py-2.5 px-4 rounded-lg transition-colors"
+        className="w-full bg-accent hover:bg-accent/90 disabled:bg-accent/30 disabled:cursor-not-allowed text-white font-semibold py-2.5 px-4 rounded-lg transition-colors text-sm tracking-wide"
       >
         {loading ? "Preparing..." : `Download ${format.toUpperCase()}`}
       </button>

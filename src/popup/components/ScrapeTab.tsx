@@ -54,7 +54,6 @@ export default function ScrapeTab({ pageType }: Props) {
   const [scrapedProducts, setScrapedProducts] = useState<Product[]>([]);
   const [scrapedCards, setScrapedCards] = useState<ProductCard[]>([]);
 
-  // ── Bulk scrape state ──────────────────────────────────────────────────
   const [bulkText, setBulkText] = useState("");
   const [bulkScraping, setBulkScraping] = useState(false);
   const [bulkProgress, setBulkProgress] = useState<BulkProgress | null>(null);
@@ -64,8 +63,6 @@ export default function ScrapeTab({ pageType }: Props) {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const { valid: bulkValidUrls, invalidCount: bulkInvalidCount } = parseUrlList(bulkText);
-
-  // ── Restore in-progress state ──────────────────────────────────────────
 
   useEffect(() => {
     chrome.runtime.sendMessage({ action: "GET_SCRAPE_STATE" }, (res) => {
@@ -77,8 +74,6 @@ export default function ScrapeTab({ pageType }: Props) {
     });
   }, []);
 
-  // ── Keep-alive ping while any scrape is active ─────────────────────────
-
   useEffect(() => {
     if (!scraping && !bulkScraping) return;
     const iv = setInterval(() => {
@@ -86,8 +81,6 @@ export default function ScrapeTab({ pageType }: Props) {
     }, 20000);
     return () => clearInterval(iv);
   }, [scraping, bulkScraping]);
-
-  // ── Message listener ───────────────────────────────────────────────────
 
   const handleMessage = useCallback(
     (message: { action: string; payload?: unknown }) => {
@@ -129,9 +122,7 @@ export default function ScrapeTab({ pageType }: Props) {
         setBulkProgress(null);
         setBulkDone(true);
         setBulkFailedUrls(result.failedUrls ?? []);
-        setStatus(
-          `Bulk done — ${result.succeeded} scraped, ${result.failed} failed`
-        );
+        setStatus(`Bulk done — ${result.succeeded} scraped, ${result.failed} failed`);
       }
     },
     [],
@@ -141,8 +132,6 @@ export default function ScrapeTab({ pageType }: Props) {
     chrome.runtime.onMessage.addListener(handleMessage);
     return () => chrome.runtime.onMessage.removeListener(handleMessage);
   }, [handleMessage]);
-
-  // ── Actions ────────────────────────────────────────────────────────────
 
   async function handleScrapeProduct() {
     setScraping(true);
@@ -223,8 +212,6 @@ export default function ScrapeTab({ pageType }: Props) {
     setSelectorWarning(false);
   }
 
-  // ── Bulk actions ───────────────────────────────────────────────────────
-
   function handleStartBulk() {
     if (bulkValidUrls.length === 0) return;
     setBulkScraping(true);
@@ -261,21 +248,19 @@ export default function ScrapeTab({ pageType }: Props) {
     downloadFile(content, "temu-bulk-failed.txt", "text/plain");
   }
 
-  // ── Render ─────────────────────────────────────────────────────────────
-
   const hasProducts = scrapedProducts.length > 0;
   const hasCards = scrapedCards.length > 0;
   const hasResults = hasProducts || hasCards;
 
   return (
     <div className="space-y-4">
-      {/* Selector warning banner */}
+      {/* Selector warning */}
       {selectorWarning && (
-        <div className="bg-yellow-50 border border-yellow-200 rounded-lg px-3 py-2 text-xs text-yellow-800 flex items-start justify-between gap-2">
-          <span>Selectors may be outdated — fewer fields captured than expected. Check for a Temu DOM update.</span>
+        <div className="bg-warn/10 border border-warn/20 rounded-lg px-3 py-2 text-xs text-warn flex items-start justify-between gap-2">
+          <span>⚠ Selectors may be outdated — fewer fields captured. Check for a Temu DOM update.</span>
           <button
             onClick={() => setSelectorWarning(false)}
-            className="text-yellow-600 hover:text-yellow-800 shrink-0 font-medium"
+            className="text-warn/60 hover:text-warn shrink-0 font-medium leading-none mt-0.5"
           >
             ✕
           </button>
@@ -287,7 +272,7 @@ export default function ScrapeTab({ pageType }: Props) {
         <button
           onClick={handleScrapeProduct}
           disabled={scraping}
-          className="w-full bg-orange-500 hover:bg-orange-600 disabled:bg-orange-300 text-white font-semibold py-2.5 px-4 rounded-lg transition-colors"
+          className="w-full bg-accent hover:bg-accent/90 disabled:bg-accent/40 disabled:cursor-not-allowed text-white font-semibold py-2.5 px-4 rounded-lg transition-colors text-sm tracking-wide"
         >
           {scraping ? "Scraping..." : "Scrape This Product"}
         </button>
@@ -297,7 +282,7 @@ export default function ScrapeTab({ pageType }: Props) {
       {pageType === "search" && (
         <div className="space-y-3">
           <div className="flex items-center gap-3">
-            <label className="text-sm text-gray-600 whitespace-nowrap">Max pages</label>
+            <label className="text-xs text-muted whitespace-nowrap">Max pages</label>
             <input
               type="number"
               min={1}
@@ -305,9 +290,9 @@ export default function ScrapeTab({ pageType }: Props) {
               value={maxPages}
               onChange={(e) => setMaxPages(Math.max(1, parseInt(e.target.value) || 1))}
               disabled={scraping}
-              className="w-20 border border-gray-200 rounded-md px-2 py-1 text-sm text-center focus:outline-none focus:ring-1 focus:ring-orange-400 disabled:bg-gray-50"
+              className="w-20 bg-raised border border-border rounded-md px-2 py-1 text-sm text-center text-text focus:outline-none focus:border-accent disabled:opacity-50 font-mono"
             />
-            <span className="text-xs text-gray-400">
+            <span className="text-xs text-muted font-mono">
               ≈ {maxPages * 20}–{maxPages * 60} products
             </span>
           </div>
@@ -315,30 +300,39 @@ export default function ScrapeTab({ pageType }: Props) {
           {scraping ? (
             <button
               onClick={handleStop}
-              className="w-full bg-red-500 hover:bg-red-600 text-white font-semibold py-2.5 px-4 rounded-lg transition-colors"
+              className="w-full bg-danger/15 hover:bg-danger/25 text-danger border border-danger/30 font-semibold py-2.5 px-4 rounded-lg transition-colors text-sm"
             >
               Stop Scraping
             </button>
           ) : (
             <button
               onClick={handleScrapeSearch}
-              className="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2.5 px-4 rounded-lg transition-colors"
+              className="w-full bg-indigo hover:bg-indigo/90 text-white font-semibold py-2.5 px-4 rounded-lg transition-colors text-sm tracking-wide"
             >
               Scrape Search Results
             </button>
           )}
 
           {scraping && progress && (
-            <div className="space-y-1.5">
-              <div className="flex justify-between text-xs text-gray-500">
-                <span>Page {progress.page} / {progress.totalPages}</span>
-                <span>{progress.count} products</span>
+            <div className="space-y-2">
+              <div className="flex justify-between text-xs">
+                <span className="text-muted">
+                  Page{" "}
+                  <span className="font-mono text-text">{progress.page}</span>
+                  {" / "}
+                  <span className="font-mono text-text">{progress.totalPages}</span>
+                </span>
+                <span className="font-mono text-text">
+                  {progress.count.toLocaleString()} products
+                </span>
               </div>
-              <div className="w-full bg-gray-100 rounded-full h-2 overflow-hidden">
+              <div className="w-full bg-raised rounded-full h-1.5 overflow-hidden">
                 <div
-                  className="bg-blue-500 h-2 rounded-full transition-all duration-300"
+                  className="h-1.5 rounded-full transition-all duration-300"
                   style={{
                     width: `${Math.round((progress.page / progress.totalPages) * 100)}%`,
+                    background:
+                      "linear-gradient(90deg, var(--color-indigo), var(--color-accent))",
                   }}
                 />
               </div>
@@ -346,8 +340,8 @@ export default function ScrapeTab({ pageType }: Props) {
           )}
 
           {scraping && !progress && (
-            <div className="flex items-center gap-2 text-sm text-blue-600">
-              <span className="animate-spin inline-block">⏳</span>
+            <div className="flex items-center gap-2 text-xs text-muted">
+              <span className="animate-spin inline-block">◌</span>
               <span>Initializing scraper...</span>
             </div>
           )}
@@ -355,52 +349,60 @@ export default function ScrapeTab({ pageType }: Props) {
       )}
 
       {pageType === "unsupported" && (
-        <div className="text-center text-sm text-gray-500 bg-gray-50 rounded-lg p-3">
+        <div className="flex items-center justify-center text-sm text-muted bg-raised rounded-lg p-4 border border-border text-center">
           Navigate to a Temu product or search page to start scraping.
         </div>
       )}
 
       {pageType === "loading" && (
-        <div className="text-center text-sm text-gray-400 p-3">Detecting page...</div>
+        <div className="text-center text-xs text-muted p-4">Detecting page...</div>
       )}
 
       {/* Status */}
       {status && !error && (
-        <div className="text-sm text-green-700 bg-green-50 rounded-lg px-3 py-2">{status}</div>
+        <div className="flex items-center gap-2 text-xs text-success bg-success/10 border border-success/20 rounded-lg px-3 py-2">
+          <span className="shrink-0">✓</span>
+          <span>{status}</span>
+        </div>
       )}
 
       {/* Error */}
       {error && (
-        <div className="text-sm text-red-700 bg-red-50 rounded-lg px-3 py-2">Error: {error}</div>
+        <div className="flex items-center gap-2 text-xs text-danger bg-danger/10 border border-danger/20 rounded-lg px-3 py-2">
+          <span className="shrink-0">✕</span>
+          <span>{error}</span>
+        </div>
       )}
 
-      {/* Export section */}
+      {/* Quick export section */}
       {hasResults && (
-        <div className="border-t border-gray-100 pt-4 space-y-3">
+        <div className="border-t border-border pt-4 space-y-3">
           <div className="flex items-center justify-between">
-            <p className="text-sm font-medium text-gray-700">
-              Export
+            <p className="text-[10px] font-semibold text-muted uppercase tracking-widest">
+              Quick Export
+            </p>
+            <p className="text-xs text-muted font-mono">
               {hasProducts &&
-                ` ${scrapedProducts.length} product${scrapedProducts.length !== 1 ? "s" : ""}`}
+                `${scrapedProducts.length} product${scrapedProducts.length !== 1 ? "s" : ""}`}
               {hasProducts && hasCards && " · "}
               {hasCards &&
-                ` ${scrapedCards.length} search result${scrapedCards.length !== 1 ? "s" : ""}`}
+                `${scrapedCards.length} result${scrapedCards.length !== 1 ? "s" : ""}`}
             </p>
           </div>
 
-          <div className="flex gap-3">
+          <div className="flex items-center gap-2">
             {(["csv", "json"] as ExportFormat[]).map((f) => (
-              <label key={f} className="flex items-center gap-1.5 cursor-pointer">
-                <input
-                  type="radio"
-                  name="format"
-                  value={f}
-                  checked={format === f}
-                  onChange={() => setFormat(f)}
-                  className="accent-orange-500"
-                />
-                <span className="text-sm text-gray-700 uppercase font-medium">{f}</span>
-              </label>
+              <button
+                key={f}
+                onClick={() => setFormat(f)}
+                className={`px-3 py-1 rounded-md text-xs font-bold tracking-wider uppercase transition-colors ${
+                  format === f
+                    ? "bg-accent text-white"
+                    : "bg-raised text-muted hover:text-text border border-border"
+                }`}
+              >
+                {f}
+              </button>
             ))}
           </div>
 
@@ -408,7 +410,7 @@ export default function ScrapeTab({ pageType }: Props) {
             {hasProducts && (
               <button
                 onClick={handleExportProducts}
-                className="flex-1 bg-gray-800 hover:bg-gray-900 text-white font-semibold py-2 px-4 rounded-lg transition-colors text-sm"
+                className="w-full bg-raised hover:bg-border text-text border border-border font-semibold py-2 px-4 rounded-lg transition-colors text-xs tracking-wide"
               >
                 Download Products {format.toUpperCase()}
               </button>
@@ -416,29 +418,40 @@ export default function ScrapeTab({ pageType }: Props) {
             {hasCards && (
               <button
                 onClick={handleExportCards}
-                className="flex-1 bg-blue-700 hover:bg-blue-800 text-white font-semibold py-2 px-4 rounded-lg transition-colors text-sm"
+                className="w-full bg-raised hover:bg-border text-text border border-border font-semibold py-2 px-4 rounded-lg transition-colors text-xs tracking-wide"
               >
                 Download Search Results {format.toUpperCase()}
               </button>
             )}
             <button
               onClick={handleClear}
-              className="px-3 py-2 text-sm text-gray-500 hover:text-red-600 border border-gray-200 rounded-lg transition-colors"
+              className="px-3 py-2 text-xs text-muted hover:text-danger border border-border hover:border-danger/30 rounded-lg transition-colors"
             >
-              Clear all
+              Clear session data
             </button>
           </div>
         </div>
       )}
 
-      {/* ── Bulk Scrape Section ─────────────────────────────────────────── */}
-      <div className="border-t border-gray-100 pt-3">
+      {/* Bulk Scrape */}
+      <div className="border-t border-border pt-3">
         <button
           onClick={() => setBulkExpanded((v) => !v)}
-          className="w-full flex items-center justify-between text-sm font-semibold text-gray-600 hover:text-gray-800 py-1"
+          className="w-full flex items-center justify-between text-[10px] font-semibold text-muted hover:text-text py-1 transition-colors tracking-widest uppercase"
         >
           <span>Bulk Scrape</span>
-          <span className="text-gray-400 text-xs">{bulkExpanded ? "▲" : "▼"}</span>
+          <svg
+            width="10"
+            height="10"
+            viewBox="0 0 10 10"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+            className={`transition-transform duration-200 ${bulkExpanded ? "rotate-180" : ""}`}
+          >
+            <path d="M2 3.5L5 6.5L8 3.5" />
+          </svg>
         </button>
 
         {bulkExpanded && (
@@ -450,13 +463,13 @@ export default function ScrapeTab({ pageType }: Props) {
                   onChange={(e) => setBulkText(e.target.value)}
                   placeholder={"Paste Temu product URLs, one per line\nhttps://www.temu.com/..."}
                   rows={4}
-                  className="w-full text-xs border border-gray-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-orange-400 resize-none font-mono"
+                  className="w-full text-xs bg-raised border border-border rounded-lg px-3 py-2 text-text placeholder:text-muted focus:outline-none focus:border-accent resize-none font-mono"
                 />
 
                 <div className="flex items-center gap-2">
                   <button
                     onClick={() => fileInputRef.current?.click()}
-                    className="text-xs text-gray-500 hover:text-gray-700 border border-gray-200 rounded-md px-3 py-1.5"
+                    className="text-xs text-muted hover:text-text bg-raised border border-border rounded-md px-3 py-1.5 transition-colors"
                   >
                     Import .txt / .csv
                   </button>
@@ -468,10 +481,10 @@ export default function ScrapeTab({ pageType }: Props) {
                     onChange={handleBulkFileImport}
                   />
                   {bulkText && (
-                    <span className="text-xs text-gray-500">
-                      <span className="text-green-600 font-medium">{bulkValidUrls.length} valid</span>
+                    <span className="text-xs font-mono">
+                      <span className="text-success">{bulkValidUrls.length} valid</span>
                       {bulkInvalidCount > 0 && (
-                        <span className="text-red-500"> · {bulkInvalidCount} skipped</span>
+                        <span className="text-danger"> · {bulkInvalidCount} skipped</span>
                       )}
                     </span>
                   )}
@@ -480,7 +493,7 @@ export default function ScrapeTab({ pageType }: Props) {
                 <button
                   onClick={handleStartBulk}
                   disabled={bulkValidUrls.length === 0}
-                  className="w-full bg-purple-600 hover:bg-purple-700 disabled:bg-purple-300 text-white font-semibold py-2.5 px-4 rounded-lg transition-colors text-sm"
+                  className="w-full bg-violet hover:bg-violet/90 disabled:bg-violet/30 disabled:cursor-not-allowed text-white font-semibold py-2.5 px-4 rounded-lg transition-colors text-xs tracking-wide"
                 >
                   Start Bulk Scrape ({bulkValidUrls.length} URLs)
                 </button>
@@ -491,31 +504,37 @@ export default function ScrapeTab({ pageType }: Props) {
               <div className="space-y-3">
                 {bulkProgress && (
                   <>
-                    <div className="flex justify-between text-xs text-gray-500">
-                      <span>
-                        {bulkProgress.current} / {bulkProgress.total}
+                    <div className="flex justify-between text-xs font-mono">
+                      <span className="text-muted">
+                        <span className="text-text">{bulkProgress.current}</span>
+                        {" / "}
+                        <span className="text-text">{bulkProgress.total}</span>
                         {" · "}
-                        <span className="text-green-600">{bulkProgress.succeeded} ✓</span>
+                        <span className="text-success">{bulkProgress.succeeded} ✓</span>
                         {bulkProgress.failed > 0 && (
-                          <span className="text-red-500"> · {bulkProgress.failed} ✗</span>
+                          <span className="text-danger"> · {bulkProgress.failed} ✕</span>
                         )}
                       </span>
                     </div>
-                    <div className="w-full bg-gray-100 rounded-full h-2 overflow-hidden">
+                    <div className="w-full bg-raised rounded-full h-1.5 overflow-hidden">
                       <div
-                        className="bg-purple-500 h-2 rounded-full transition-all duration-300"
+                        className="h-1.5 rounded-full transition-all duration-300"
                         style={{
                           width: `${Math.round((bulkProgress.current / bulkProgress.total) * 100)}%`,
+                          background:
+                            "linear-gradient(90deg, var(--color-violet), var(--color-indigo))",
                         }}
                       />
                     </div>
-                    <p className="text-xs text-gray-400 truncate">{bulkProgress.currentUrl}</p>
+                    <p className="text-[10px] text-muted truncate font-mono">
+                      {bulkProgress.currentUrl}
+                    </p>
                   </>
                 )}
 
                 <button
                   onClick={handleStopBulk}
-                  className="w-full bg-red-500 hover:bg-red-600 text-white font-semibold py-2 px-4 rounded-lg transition-colors text-sm"
+                  className="w-full bg-danger/15 hover:bg-danger/25 text-danger border border-danger/30 font-semibold py-2 px-4 rounded-lg transition-colors text-xs"
                 >
                   Stop Bulk Scrape
                 </button>
@@ -527,9 +546,10 @@ export default function ScrapeTab({ pageType }: Props) {
                 {bulkFailedUrls.length > 0 && (
                   <button
                     onClick={handleDownloadFailedUrls}
-                    className="w-full text-sm text-red-600 border border-red-200 hover:border-red-300 rounded-lg py-2"
+                    className="w-full text-xs text-danger bg-danger/10 border border-danger/20 hover:border-danger/40 rounded-lg py-2 transition-colors"
                   >
-                    Download {bulkFailedUrls.length} failed URL{bulkFailedUrls.length !== 1 ? "s" : ""}
+                    Download {bulkFailedUrls.length} failed URL
+                    {bulkFailedUrls.length !== 1 ? "s" : ""}
                   </button>
                 )}
                 <button
@@ -538,7 +558,7 @@ export default function ScrapeTab({ pageType }: Props) {
                     setBulkText("");
                     setBulkFailedUrls([]);
                   }}
-                  className="w-full text-xs text-gray-500 hover:text-gray-700 py-1"
+                  className="w-full text-xs text-muted hover:text-text py-1.5 transition-colors"
                 >
                   Start another bulk scrape
                 </button>

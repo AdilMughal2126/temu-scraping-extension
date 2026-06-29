@@ -1,1 +1,47 @@
 @import "tailwindcss";
+
+@theme {
+  --color-bg: #0D0F16;
+  --color-surface: #13161F;
+  --color-raised: #1A1D2A;
+  --color-border: #252838;
+  --color-accent: #FF5C1A;
+  --color-text: #E8E9F0;
+  --color-muted: #7B7E94;
+  --color-success: #22C55E;
+  --color-indigo: #5B5BD6;
+  --color-violet: #7C3AED;
+  --color-warn: #F59E0B;
+  --color-danger: #EF4444;
+  --font-mono: ui-monospace, "Cascadia Code", "JetBrains Mono", "Fira Code", monospace;
+}
+
+body {
+  background-color: #0D0F16;
+  margin: 0;
+  padding: 0;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #252838 transparent;
+}
+
+::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #252838;
+  border-radius: 2px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+select option {
+  background-color: #1A1D2A;
+  color: #E8E9F0;
+}
